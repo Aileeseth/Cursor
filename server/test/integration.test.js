@@ -150,6 +150,7 @@ describe('调试模式下的完整链路', () => {
     await wrong.open();
     wrong.ws.send(JSON.stringify({ type: 'auth', token: 'nope' }));
     assert.equal(await wrong.closed, 4401);
+    assert.deepEqual(wrong.messages, [{ type: 'error', code: 'unauthorized' }]);
 
     const garbage = new Screen(srv.wsUrl);
     screens.push(garbage);

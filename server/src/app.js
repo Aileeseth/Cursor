@@ -241,6 +241,8 @@ export function createServer(config, { moderate } = {}) {
       const requested = parseRoom(msg?.room);
       if (msg?.type !== 'auth' || !requested || !safeEqual(msg.token, config.screenToken)) {
         clearTimeout(authTimer);
+        // 有些客户端库拿不到自定义关闭码，所以关闭前再发一条明确的错误消息。
+        ws.send(JSON.stringify({ type: 'error', code: 'unauthorized' }));
         ws.close(4401, 'unauthorized');
         return;
       }

@@ -33,8 +33,8 @@ export function loadConfig(env = process.env) {
 
     userIntervalMs: int(env.USER_INTERVAL_MS, 3000),
     maxTextLength: int(env.MAX_TEXT_LENGTH, 30, { min: 1 }),
-    queueMax: int(env.QUEUE_MAX, 500, { min: 1 }),
-    maxAgeMs: int(env.MAX_AGE_MS, 30000, { min: 1000 }),
+    queueMax: int(env.QUEUE_MAX, 100, { min: 1 }),
+    maxAgeMs: int(env.MAX_AGE_MS, 15000, { min: 1000 }),
     flushIntervalMs: int(env.FLUSH_INTERVAL_MS, 200, { min: 20 }),
     screenRatePerSec: int(env.SCREEN_RATE_PER_SEC, 20, { min: 1 }),
     heartbeatIntervalMs: int(env.HEARTBEAT_INTERVAL_MS, 5000, { min: 100 }),

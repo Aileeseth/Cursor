@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>弹幕大屏（浏览器模拟）</title>
+  <link rel="icon" href="data:,">
   <style>
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -52,6 +53,7 @@
       width: 100%; height: 40px; padding: 0 12px; border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.3); color: #fff; font-size: 15px;
     }
+    #setup .error { margin: 0 0 4px; font-size: 14px; color: #ff8c9e; }
     #setup button {
       width: 100%; height: 42px; margin-top: 20px; border: 0; border-radius: 21px;
       background: #07c160; color: #fff; font-size: 16px; cursor: pointer;
@@ -66,6 +68,7 @@
   <div id="setup" class="hidden">
     <form id="setupForm">
       <h2>连接弹幕服务</h2>
+      <p id="setupError" class="error hidden">令牌或房间号不正确，请重新输入。</p>
       <label for="tokenInput">大屏令牌（SCREEN_TOKEN）</label>
       <input id="tokenInput" type="password" required>
       <label for="roomInput">房间号（留空为 default）</label>
@@ -95,15 +98,11 @@
       var shown = 0;
       var dropped = 0;
       var connected = false;
-      var authFailed = false;
+      var connecting = false;
 
       function renderStatus() {
         statusEl.classList.toggle('online', connected);
-        if (authFailed) {
-          statusText.textContent = '令牌或房间号不正确';
-          return;
-        }
-        statusText.textContent = (connected ? '已连接' : '连接中…') +
+        statusText.textContent = (connected ? '已连接' : connecting ? '连接中…' : '未连接') +
           ' · 已显示 ' + shown + ' · 待显示 ' + pending.length + ' · 本地丢弃 ' + dropped;
       }
 
@@ -190,7 +189,8 @@
             clearTimeout(watchdog);
             connected = false;
             if (event.code === 4401) {
-              authFailed = true;
+              connecting = false;
+              document.getElementById('setupError').classList.remove('hidden');
               showSetup();
               return;
             }
@@ -200,6 +200,7 @@
           ws.onerror = function () { ws.close(); };
         }
 
+        connecting = true;
         open();
       }
 

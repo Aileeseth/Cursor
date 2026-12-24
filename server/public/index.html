@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <title>发弹幕上大屏</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --bg-top: #1b1240;
+      --bg-bottom: #0b0a1f;
+      --card: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f5f3ff;
+      --muted: rgba(245, 243, 255, 0.62);
+      --accent: #07c160;
+      --accent-press: #06ad56;
+      --danger: #ff6b81;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: radial-gradient(120% 80% at 50% 0%, #3a1f7a 0%, var(--bg-top) 45%, var(--bg-bottom) 100%) fixed;
+      display: flex;
+      justify-content: center;
+    }
+    main {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100%;
+      padding: calc(32px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+    }
+    h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: 1px; }
+    .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 28px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .hidden { display: none !important; }
+    button { font: inherit; border: 0; cursor: pointer; }
+    .primary {
+      width: 100%;
+      height: 50px;
+      border-radius: 25px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 17px;
+      font-weight: 600;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .primary:active { background: var(--accent-press); }
+    .primary:disabled { opacity: 0.45; cursor: default; }
+    .login-tip { text-align: center; color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
+    .notice {
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #ffe3e8;
+      background: rgba(255, 107, 129, 0.16);
+      border: 1px solid rgba(255, 107, 129, 0.35);
+    }
+    .profile { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .profile img {
+      width: 52px; height: 52px; border-radius: 50%;
+      object-fit: cover; background: rgba(255, 255, 255, 0.12);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+    }
+    .profile .name { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile .hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .profile .meta { min-width: 0; }
+    .field { position: relative; margin-bottom: 12px; }
+    .field input {
+      width: 100%;
+      height: 50px;
+      padding: 0 64px 0 16px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--text);
+      font-size: 16px;
+      outline: none;
+    }
+    .field input:focus { border-color: rgba(7, 193, 96, 0.8); }
+    .field input::placeholder { color: rgba(245, 243, 255, 0.4); }
+    .counter {
+      position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+      font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .counter.over { color: var(--danger); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .chip {
+      padding: 7px 14px;
+      border-radius: 16px;
+      font-size: 14px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border);
+    }
+    .chip:active { background: rgba(255, 255, 255, 0.2); }
+    .footer { margin-top: auto; padding-top: 24px; text-align: center; font-size: 12px; color: var(--muted); }
+    .toast {
+      position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 12px);
+      max-width: 80%;
+      padding: 10px 18px;
+      border-radius: 20px;
+      font-size: 14px;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.78);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>发弹幕上大屏</h1>
+    <p class="subtitle">说点什么，让现场的大屏幕看到你</p>
+
+    <div id="notice" class="notice hidden" role="alert"></div>
+
+    <section id="loading" class="card">
+      <p class="login-tip" style="margin:0">加载中…</p>
+    </section>
+
+    <section id="login" class="card hidden">
+      <p class="login-tip">需要使用你的微信头像和昵称<br>它们会和弹幕一起显示在大屏上</p>
+      <button id="loginBtn" class="primary" type="button">微信授权登录</button>
+    </section>
+
+    <section id="composer" class="card hidden">
+      <div class="profile">
+        <img id="avatar" alt="头像" referrerpolicy="no-referrer">
+        <div class="meta">
+          <div id="nickname" class="name"></div>
+          <div class="hint">已登录，可以发弹幕了</div>
+        </div>
+      </div>
+      <form id="form" autocomplete="off">
+        <div class="field">
+          <input id="text" type="text" inputmode="text" enterkeyhint="send" placeholder="输入弹幕内容">
+          <span id="counter" class="counter">0/30</span>
+        </div>
+        <div id="chips" class="chips"></div>
+        <button id="sendBtn" class="primary" type="submit" disabled>发送</button>
+      </form>
+    </section>
+
+    <div class="footer">请文明发言，内容会经过审核</div>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    (function () {
+      var DEFAULT_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b4b9a"/>' +
+        '<circle cx="32" cy="25" r="12" fill="#d9d2ff"/><path d="M10 60c2-14 12-20 22-20s20 6 22 20z" fill="#d9d2ff"/></svg>');
+      var QUICK_PHRASES = ['新年快乐', '太精彩了', '666', '我在现场', '合影留念'];
+      var ERROR_MESSAGES = {
+        state_mismatch: '登录已过期，请重新点击授权登录。',
+        denied: '需要授权头像和昵称后才能发弹幕。',
+        snapshot_user: '当前是快照页模式，请点击页面底部的「使用完整服务」后再授权。',
+        wechat_failed: '微信授权失败，请稍后重试。'
+      };
+
+      var $ = function (id) { return document.getElementById(id); };
+      var params = new URLSearchParams(location.search);
+      var room = params.get('room') || '';
+      var state = { maxTextLength: 30, intervalMs: 3000, authUrl: '', cooldownUntil: 0, sending: false };
+      var cooldownTimer = null;
+      var toastTimer = null;
+
+      function show(id) {
+        ['loading', 'login', 'composer'].forEach(function (name) {
+          $(name).classList.toggle('hidden', name !== id);
+        });
+      }
+
+      function notice(message) {
+        $('notice').textContent = message || '';
+        $('notice').classList.toggle('hidden', !message);
+      }
+
+      function toast(message) {
+        var el = $('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2000);
+      }
+
+      function charCount(value) { return Array.from(value.trim()).length; }
+
+      function refreshSendButton() {
+        var btn = $('sendBtn');
+        var count = charCount($('text').value);
+        var remaining = Math.ceil((state.cooldownUntil - Date.now()) / 1000);
+        $('counter').textContent = count + '/' + state.maxTextLength;
+        $('counter').classList.toggle('over', count > state.maxTextLength);
+        if (remaining > 0) {
+          btn.disabled = true;
+          btn.textContent = remaining + ' 秒后可再发';
+          return;
+        }
+        btn.textContent = state.sending ? '发送中…' : '发送';
+        btn.disabled = state.sending || count === 0 || count > state.maxTextLength;
+      }
+
+      function startCooldown(ms) {
+        state.cooldownUntil = Date.now() + ms;
+        clearInterval(cooldownTimer);
+        cooldownTimer = setInterval(function () {
+          if (Date.now() >= state.cooldownUntil) clearInterval(cooldownTimer);
+          refreshSendButton();
+        }, 250);
+        refreshSendButton();
+      }
+
+      function bootstrap() {
+        var url = '/api/bootstrap' + (room ? '?room=' + encodeURIComponent(room) : '');
+        return fetch(url, { credentials: 'same-origin' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('bootstrap ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            state.maxTextLength = data.maxTextLength;
+            state.intervalMs = data.intervalMs;
+            if (data.user) {
+              $('nickname').textContent = data.user.nickname;
+              $('avatar').src = /^https:\/\//.test(data.user.avatar) ? data.user.avatar : DEFAULT_AVATAR;
+              show('composer');
+              refreshSendButton();
+              return;
+            }
+            state.authUrl = data.authUrl;
+            var inWechat = /MicroMessenger/i.test(navigator.userAgent);
+            if (data.mock) {
+              $('loginBtn').textContent = '模拟登录（调试模式）';
+            } else if (!inWechat) {
+              $('loginBtn').disabled = true;
+              notice('请在微信中打开本页面。');
+            }
+            show('login');
+          })
+          .catch(function () {
+            show('login');
+            $('loginBtn').disabled = true;
+            notice('页面加载失败，请刷新重试。');
+          });
+      }
+
+      $('avatar').addEventListener('error', function () {
+        if (this.src !== DEFAULT_AVATAR) this.src = DEFAULT_AVATAR;
+      });
+
+      // 微信要求授权跳转必须由用户点击触发，否则会进入快照页模式拿不到头像昵称。
+      $('loginBtn').addEventListener('click', function () {
+        if (state.authUrl) location.href = state.authUrl;
+      });
+
+      $('text').addEventListener('input', refreshSendButton);
+
+      QUICK_PHRASES.forEach(function (phrase) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = phrase;
+        chip.addEventListener('click', function () {
+          $('text').value = phrase;
+          refreshSendButton();
+        });
+        $('chips').appendChild(chip);
+      });
+
+      $('form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var text = $('text').value.trim();
+        if (!text || state.sending || Date.now() < state.cooldownUntil) return;
+        state.sending = true;
+        refreshSendButton();
+
+        fetch('/api/danmaku', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: text, room: room || undefined })
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (body) {
+              return { status: res.status, body: body };
+            });
+          })
+          .then(function (result) {
+            state.sending = false;
+            var body = result.body;
+            if (result.status === 200) {
+              $('text').value = '';
+              toast('已发送，留意大屏幕');
+              startCooldown(body.intervalMs || state.intervalMs);
+            } else if (result.status === 429) {
+              toast('发得太快了，稍等一下');
+              startCooldown(body.retryAfterMs || state.intervalMs);
+            } else if (result.status === 401) {
+              toast('登录已过期，请重新登录');
+              show('loading');
+              bootstrap();
+            } else if (body.error === 'blocked') {
+              toast('内容包含不允许的词语');
+              refreshSendButton();
+            } else if (body.error === 'too_long') {
+              toast('内容太长了');
+              refreshSendButton();
+            } else {
+              toast('发送失败，请重试');
+              refreshSendButton();
+            }
+          })
+          .catch(function () {
+            state.sending = false;
+            toast('网络异常，请重试');
+            refreshSendButton();
+          });
+      });
+
+      var err = params.get('err');
+      if (err) {
+        notice(ERROR_MESSAGES[err] || '登录失败，请重试。');
+        params.delete('err');
+        var qs = params.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+      }
+
+      bootstrap();
+    })();
+  </script>
+</body>
+</html>

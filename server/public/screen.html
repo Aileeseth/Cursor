@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>弹幕大屏（浏览器模拟）</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #fff;
+      background: radial-gradient(100% 100% at 50% 0%, #2b1a66 0%, #0d0b24 70%, #05040f 100%);
+    }
+    #stage { position: absolute; inset: 0; overflow: hidden; }
+    .item {
+      position: absolute;
+      left: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 52px;
+      padding: 0 20px 0 6px;
+      border-radius: 26px;
+      white-space: nowrap;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      will-change: transform;
+    }
+    .item img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #5b4b9a; }
+    .item .name { font-size: 18px; color: #ffd76a; }
+    .item .text { font-size: 24px; font-weight: 600; }
+    #status {
+      position: absolute; left: 16px; bottom: 12px;
+      font-size: 13px; color: rgba(255, 255, 255, 0.6);
+      font-variant-numeric: tabular-nums;
+    }
+    #status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #ff6b81; }
+    #status.online .dot { background: #07c160; }
+    #setup {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(5, 4, 15, 0.8);
+    }
+    #setup form {
+      width: 340px; padding: 24px; border-radius: 16px;
+      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    #setup h2 { margin: 0 0 16px; font-size: 18px; }
+    #setup label { display: block; font-size: 13px; color: rgba(255, 255, 255, 0.7); margin: 12px 0 6px; }
+    #setup input {
+      width: 100%; height: 40px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.3); color: #fff; font-size: 15px;
+    }
+    #setup .error { margin: 0 0 4px; font-size: 14px; color: #ff8c9e; }
+    #setup button {
+      width: 100%; height: 42px; margin-top: 20px; border: 0; border-radius: 21px;
+      background: #07c160; color: #fff; font-size: 16px; cursor: pointer;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="status"><span class="dot"></span><span id="statusText">未连接</span></div>
+
+  <div id="setup" class="hidden">
+    <form id="setupForm">
+      <h2>连接弹幕服务</h2>
+      <p id="setupError" class="error hidden">令牌或房间号不正确，请重新输入。</p>
+      <label for="tokenInput">大屏令牌（SCREEN_TOKEN）</label>
+      <input id="tokenInput" type="password" required>
+      <label for="roomInput">房间号（留空为 default）</label>
+      <input id="roomInput" type="text" pattern="[A-Za-z0-9_\-]{1,32}">
+      <button type="submit">连接</button>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      var DEFAULT_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b4b9a"/>' +
+        '<circle cx="32" cy="25" r="12" fill="#d9d2ff"/><path d="M10 60c2-14 12-20 22-20s20 6 22 20z" fill="#d9d2ff"/></svg>');
+      var LANE_HEIGHT = 68;
+      var TOP_MARGIN = 24;
+      var SPEED = 180;
+      var GAP = 48;
+      var MAX_PENDING = 200;
+      var SILENCE_TIMEOUT_MS = 15000;
+
+      var stage = document.getElementById('stage');
+      var statusEl = document.getElementById('status');
+      var statusText = document.getElementById('statusText');
+
+      var pending = [];
+      var laneFreeAt = [];
+      var shown = 0;
+      var dropped = 0;
+      var connected = false;
+      var connecting = false;
+
+      function renderStatus() {
+        statusEl.classList.toggle('online', connected);
+        statusText.textContent = (connected ? '已连接' : connecting ? '连接中…' : '未连接') +
+          ' · 已显示 ' + shown + ' · 待显示 ' + pending.length + ' · 本地丢弃 ' + dropped;
+      }
+
+      function laneCount() {
+        return Math.max(1, Math.floor((stage.clientHeight - TOP_MARGIN * 2) / LANE_HEIGHT));
+      }
+
+      function spawn(item, lane) {
+        var el = document.createElement('div');
+        el.className = 'item';
+        var img = document.createElement('img');
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = function () { if (img.src !== DEFAULT_AVATAR) img.src = DEFAULT_AVATAR; };
+        img.src = /^https:\/\//.test(item.avatar) ? item.avatar : DEFAULT_AVATAR;
+        var name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = item.nickname;
+        var text = document.createElement('span');
+        text.className = 'text';
+        text.textContent = item.text;
+        el.appendChild(img);
+        el.appendChild(name);
+        el.appendChild(text);
+        el.style.top = (TOP_MARGIN + lane * LANE_HEIGHT) + 'px';
+        stage.appendChild(el);
+
+        var width = el.offsetWidth;
+        var stageWidth = stage.clientWidth;
+        var duration = ((stageWidth + width) / SPEED) * 1000;
+        // 这条弹幕的尾部完全进入屏幕并留出间隔后，同一行才能放下一条。
+        laneFreeAt[lane] = performance.now() + ((width + GAP) / SPEED) * 1000;
+        var anim = el.animate(
+          [{ transform: 'translateX(' + stageWidth + 'px)' }, { transform: 'translateX(' + -width + 'px)' }],
+          { duration: duration, easing: 'linear' });
+        anim.onfinish = function () { el.remove(); };
+        shown += 1;
+      }
+
+      function tick() {
+        var now = performance.now();
+        var lanes = laneCount();
+        for (var lane = 0; lane < lanes && pending.length > 0; lane++) {
+          if ((laneFreeAt[lane] || 0) <= now) spawn(pending.shift(), lane);
+        }
+        renderStatus();
+        requestAnimationFrame(tick);
+      }
+
+      function connect(token, room) {
+        var scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+        var retryMs = 1000;
+        var watchdog = null;
+
+        function open() {
+          var ws = new WebSocket(scheme + location.host + '/ws/screen');
+          var closed = false;
+
+          function armWatchdog() {
+            clearTimeout(watchdog);
+            watchdog = setTimeout(function () { ws.close(); }, SILENCE_TIMEOUT_MS);
+          }
+
+          ws.onopen = function () {
+            ws.send(JSON.stringify({ type: 'auth', token: token, room: room || undefined }));
+            armWatchdog();
+          };
+          ws.onmessage = function (event) {
+            armWatchdog();
+            var msg;
+            try { msg = JSON.parse(event.data); } catch (e) { return; }
+            if (msg.type === 'ready') {
+              connected = true;
+              retryMs = 1000;
+            } else if (msg.type === 'danmaku') {
+              msg.items.forEach(function (item) {
+                pending.push(item);
+                if (pending.length > MAX_PENDING) { pending.shift(); dropped += 1; }
+              });
+            }
+          };
+          ws.onclose = function (event) {
+            if (closed) return;
+            closed = true;
+            clearTimeout(watchdog);
+            connected = false;
+            if (event.code === 4401) {
+              connecting = false;
+              document.getElementById('setupError').classList.remove('hidden');
+              showSetup();
+              return;
+            }
+            setTimeout(open, retryMs);
+            retryMs = Math.min(retryMs * 2, 10000);
+          };
+          ws.onerror = function () { ws.close(); };
+        }
+
+        connecting = true;
+        open();
+      }
+
+      function showSetup() {
+        document.getElementById('setup').classList.remove('hidden');
+      }
+
+      // 令牌放在 # 后面，浏览器不会把它发给服务器，也不会进访问日志。
+      var hash = new URLSearchParams(location.hash.slice(1));
+      var token = hash.get('token');
+      var room = hash.get('room') || '';
+
+      document.getElementById('setupForm').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var t = document.getElementById('tokenInput').value;
+        var r = document.getElementById('roomInput').value.trim();
+        location.hash = 'token=' + encodeURIComponent(t) + (r ? '&room=' + encodeURIComponent(r) : '');
+        location.reload();
+      });
+
+      requestAnimationFrame(tick);
+      if (token) connect(token, room);
+      else showSetup();
+    })();
+  </script>
+</body>
+</html>
